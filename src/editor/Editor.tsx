@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { IconButton } from '@astryxdesign/core/IconButton'
 import { Theme } from '@astryxdesign/core/theme'
 import { Plus, Redo2, Undo2, X } from 'lucide-react'
 import { sampleFiles } from '../engine/media'
-import { recapTheme } from '../theme'
-import { ExportDialog } from './ExportDialog'
-import { Inspector } from './Inspector'
-import { Stage } from './Stage'
-import { Timeline } from './Timeline'
-import { addFiles, dismissNotice, redo, removeClip, restore, seek, togglePlay, undo, useEditor } from './store'
+import { recapTheme } from '../theme/recap.js'
+import { Choose, Landing, Tray } from './Start'
+import { addFiles, dismissNotice, redo, removeClip, restore, seek, startOver, togglePlay, undo, useEditor } from './store'
+
+const Workspace = lazy(() => import('./Workspace'))
+const ExportDialog = lazy(() => import('./ExportDialog').then((m) => ({ default: m.ExportDialog })))
 
 export function Editor() {
-  const { doc, past, future, loading, notice, ready } = useEditor()
+  const { doc, past, future, loading, opening, notice, screen } = useEditor()
   const picker = useRef<HTMLInputElement>(null)
   const [isExporting, setExporting] = useState(false)
   const [isOver, setOver] = useState(false)
   const hasClips = doc.clips.length > 0
+  const view = opening ? 'opening' : hasClips ? screen : 'landing'
   const pick = () => picker.current?.click()
 
   useEffect(() => { void restore() }, [])
@@ -26,6 +27,7 @@ export function Editor() {
       const el = e.target as HTMLElement
       if (el.closest('dialog, input:not([type=range]), textarea, [role=listbox], [role=combobox]')) return
       const state = useEditor.getState()
+      if (state.screen !== 'edit' || !state.doc.clips.length) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
@@ -43,21 +45,32 @@ export function Editor() {
   }, [])
 
   return (
-    <Theme theme={recapTheme}>
+    <Theme theme={recapTheme} mode="light">
       <div
-        className="app"
+        className={view === 'edit' ? 'app' : 'start'}
         data-over={isOver || undefined}
-        onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+        onDragOver={(e) => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) setOver(true) }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
-        onDrop={(e) => { e.preventDefault(); setOver(false); void addFiles([...e.dataTransfer.files]) }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.types.includes('Files')) void addFiles([...e.dataTransfer.files]) }}
       >
         <header className="topbar">
-          <h1>recap</h1>
-          <IconButton label="Undo" icon={<Undo2 size={16} />} variant="ghost" onClick={undo} isDisabled={!past.length} />
-          <IconButton label="Redo" icon={<Redo2 size={16} />} variant="ghost" onClick={redo} isDisabled={!future.length} />
+          <p className="wordmark">recap</p>
+          {view === 'edit' && (
+            <>
+              <IconButton label="Undo" icon={<Undo2 size={16} />} variant="ghost" onClick={undo} isDisabled={!past.length} />
+              <IconButton label="Redo" icon={<Redo2 size={16} />} variant="ghost" onClick={redo} isDisabled={!future.length} />
+            </>
+          )}
           <span className="spacer" />
-          <Button label="Add media" icon={<Plus size={16} />} onClick={pick} isLoading={!!loading} />
-          <Button label="Export" variant="primary" onClick={() => setExporting(true)} isDisabled={!hasClips} />
+          {hasClips && !opening && (
+            <Button label="Start over" variant="ghost" onClick={() => { if (confirm('Remove all your pictures and start over?')) startOver() }} />
+          )}
+          {view === 'edit' && (
+            <>
+              <Button label="Add" tooltip="Add photos, videos or music" icon={<Plus size={16} />} onClick={pick} isLoading={!!loading} />
+              <Button label="Export" variant="primary" onClick={() => setExporting(true)} />
+            </>
+          )}
           {/* Never list .heic here: Safari then converts every JPG to HEIC. */}
           <input ref={picker} hidden type="file" multiple aria-label="Photos and videos"
             accept="image/*,video/*"
@@ -71,29 +84,14 @@ export function Editor() {
           </div>
         )}
 
-        {hasClips ? (
-          <>
-            <Stage />
-            <Inspector />
-            <Timeline />
-          </>
-        ) : (
-          <main className="empty">
-            {ready && (
-              <div>
-                <h2>Drop your photos and videos here</h2>
-                <p>Each one shrinks onto the next. You choose where it lands.</p>
-                <div className="row">
-                  <Button label="Choose files" variant="primary" size="lg" onClick={pick} isLoading={!!loading} />
-                  <Button label="Try it with samples" variant="ghost" size="lg" onClick={() => void sampleFiles().then(addFiles)} />
-                </div>
-              </div>
-            )}
-          </main>
-        )}
-        {loading && <p className="loading" role="status">Loading {loading.done} of {loading.of}</p>}
+        {view === 'opening' && <main className="opening"><p role="status">Opening your recap</p></main>}
+        {view === 'landing' && <Landing onPick={pick} onSamples={() => void sampleFiles().then(addFiles)} />}
+        {view === 'add' && <Tray onPick={pick} />}
+        {view === 'choose' && <Choose onExport={() => setExporting(true)} />}
+        {view === 'edit' && <Suspense fallback={null}><Workspace /></Suspense>}
+        {loading && !opening && <p className="loading" role="status">Loading {loading.done} of {loading.of}</p>}
       </div>
-      {isExporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {isExporting && <Suspense fallback={null}><ExportDialog onClose={() => setExporting(false)} /></Suspense>}
     </Theme>
   )
 }

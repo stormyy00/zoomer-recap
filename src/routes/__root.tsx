@@ -12,15 +12,12 @@ export const Route = createRootRoute({
         name: 'viewport',
         content: 'width=device-width, initial-scale=1',
       },
-      {
-        title: 'Recap editor',
-      },
+      { name: 'theme-color', content: '#ffffff' },
     ],
     links: [
-      {
-        rel: 'icon',
-        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%230b46f5%22/%3E%3Crect x=%2216%22 y=%226%22 width=%2210%22 height=%228%22 fill=%22white%22/%3E%3C/svg%3E',
-      },
+      { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/site.webmanifest' },
       {
         rel: 'stylesheet',
         href: appCss,
@@ -28,6 +25,7 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: () => <p style={{ padding: 24 }}>That page doesn’t exist. <a href="/">Make a recap</a></p>,
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {

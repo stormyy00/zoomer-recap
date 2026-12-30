@@ -4,7 +4,11 @@ import { loadAsset } from '../engine/media'
 import { buildScenes, totalFrames, type Scene } from '../engine/timeline'
 import * as storage from './storage'
 
+/** add: gather files. choose: export now or edit. edit: the full editor. */
+export type Screen = 'add' | 'choose' | 'edit'
+
 type State = {
+  screen: Screen
   doc: Doc
   assets: Map<string, Asset>
   scenes: Scene[]
@@ -15,6 +19,8 @@ type State = {
   past: Doc[]
   future: Doc[]
   loading: { done: number; of: number } | null
+  /** A saved project is being read back. */
+  opening: boolean
   notice: string | null
   ready: boolean
 }
@@ -22,8 +28,9 @@ type State = {
 const empty: Doc = { settings: DEFAULT_SETTINGS, clips: [] }
 
 export const useEditor = create<State>(() => ({
+  screen: 'add',
   doc: empty, assets: new Map(), scenes: [], total: 0, selected: null, frame: 0, playing: false,
-  past: [], future: [], loading: null, notice: null, ready: false,
+  past: [], future: [], loading: null, opening: false, notice: null, ready: false,
 }))
 
 const get = useEditor.getState
@@ -109,6 +116,14 @@ export function duplicateClip(id: string) {
   set({ selected: copyId })
 }
 
+export const goTo = (screen: Screen) => set({ screen, playing: false })
+
+/** Clears the pictures but keeps captions, music and motion settings. */
+export function startOver() {
+  edit(`clear:${performance.now()}`, (d) => ({ ...d, clips: [] }))
+  set({ screen: 'add', selected: null, playing: false, frame: 0 })
+}
+
 export const select = (id: string | null) => set({ selected: id })
 export const pause = () => set({ playing: false })
 export const dismissNotice = () => set({ notice: null })
@@ -133,7 +148,7 @@ export async function addFiles(files: Iterable<File>) {
   if (get().loading) return
   const list = [...files]
   if (!list.length) {
-    set({ notice: 'No files came through. If you dragged from Photos, export them to a folder first, or use Add media.' })
+    set({ notice: 'No files came through. If you dragged from Photos, export them to a folder first, or use the Add button.' })
     return
   }
   const failed: string[] = []
@@ -161,6 +176,7 @@ export async function addFiles(files: Iterable<File>) {
       clips: [...d.clips, ...clips],
     }))
   }
+  if (clips.length && get().doc.clips.length === clips.length) set({ screen: 'add', frame: 0 })
   if (clips.length && !get().selected) set({ selected: clips[0].id })
   if (failed.length)
     set({ notice: `This browser can’t read ${failed.join(', ')}. Convert photos to JPG and videos to H.264 MP4, then add them again.` })
@@ -176,6 +192,8 @@ export async function restore() {
   try {
     const doc = await storage.readDoc()
     if (doc) {
+      // Shown while files decode, and it keeps new files from being added halfway through.
+      if (doc.clips.length) set({ opening: true, loading: { done: 0, of: doc.clips.length } })
       const used = new Set([...doc.clips.map((c) => c.assetId), doc.settings.musicId])
       const assets = new Map<string, Asset>()
       const files = await storage.readFiles()
@@ -186,10 +204,10 @@ export async function restore() {
       const clips = doc.clips.filter((c) => assets.has(c.assetId))
       const settings = { ...DEFAULT_SETTINGS, ...doc.settings }
       if (settings.musicId && !assets.has(settings.musicId)) settings.musicId = null
-      set({ ...derive({ settings, clips }, assets), selected: clips[0]?.id ?? null })
+      set({ ...derive({ settings, clips }, assets), selected: clips[0]?.id ?? null, screen: clips.length ? 'edit' : 'add' })
     }
   } catch {
     set({ notice: 'Browser storage is unavailable, so this project won’t be saved.' })
   }
-  set({ ready: true })
+  set({ ready: true, opening: false, loading: null })
 }

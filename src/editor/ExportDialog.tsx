@@ -2,9 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@astryxdesign/core/Button'
 import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
-import { frameSize } from '../engine/types'
+import { frameSize, type Aspect } from '../engine/types'
 import type { ExportResult } from '../engine/export'
 import { patchSettings, pause, useEditor } from './store'
+
+const SHAPES: Record<Aspect, string> = {
+  '9:16': 'Fills the screen on TikTok, Reels and Shorts.',
+  '4:5': 'A tall post in the Instagram feed.',
+  '1:1': 'A square post.',
+  '4:3': 'The classic photo shape.',
+  '16:9': 'Widescreen, for YouTube and TVs.',
+}
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -48,7 +56,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           <video src={done.url} controls playsInline />
           {done.warnings.map((w) => <p key={w} className="hint">{w}</p>)}
           <div className="row">
-            <a className="download" href={done.url} download={`recap${done.extension}`}>
+            <a className="download" href={done.url} download={`2026-recap${done.extension}`}>
               Download {done.extension.slice(1).toUpperCase()}, {(done.blob.size / 1e6).toFixed(1)} MB
             </a>
             <Button label="Close" variant="ghost" onClick={() => ref.current?.close()} />
@@ -61,6 +69,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <>
+          <div className="field"><span>Shape</span>
+            <SegmentedControl label="Shape" layout="fill" value={s.aspect} onChange={(v) => patchSettings({ aspect: v as Aspect })}>
+              {(['9:16', '4:5', '1:1', '4:3', '16:9'] as const).map((a) => <SegmentedControlItem key={a} value={a} label={a} />)}
+            </SegmentedControl>
+            <p className="hint">{SHAPES[s.aspect]}</p>
+          </div>
           <div className="field"><span>Quality</span>
             <SegmentedControl label="Quality" layout="fill" value={String(s.resolution)} onChange={(v) => patchSettings({ resolution: Number(v) as 1080 | 720 })}>
               <SegmentedControlItem value="1080" label="1080p" />
