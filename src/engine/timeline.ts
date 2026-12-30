@@ -68,67 +68,32 @@ export function sourceTime(scene: Scene, frame: number, fps: number) {
 }
 
 // ---- Motion ---------------------------------------------------------------
-// Timing, sizes and paths match my2026inpictures.com step for step at the defaults.
+// Everything here is worked out from the clip's place in the sequence, so a
+// project looks the same every time it renders.
 
 const REST_ZOOM = 1.12
-const MARGIN = 0.03
-/** How far the paths stray from a straight line at wobble 1. */
-const STRAY = 0.4
+/** Gap kept between a card and the edge of the frame. */
+const MARGIN = 0.035
+/** Turning by this much each time never settles into a repeating pattern. */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+const FIRST_ANGLE = -0.72
 
-/** Card centres while shrinking, before being aimed at the landing spot. Used in turn. */
-const CARD_PATHS = [
-  [[0.5, 0.53], [0.56, 0.46], [0.53, 0.4], [0.62, 0.39], [0.64, 0.31], [0.72, 0.29], [0.74, 0.21], [0.8, 0.18]],
-  [[0.48, 0.5], [0.53, 0.44], [0.6, 0.46], [0.61, 0.36], [0.69, 0.35], [0.7, 0.26], [0.77, 0.24], [0.79, 0.17]],
-  [[0.52, 0.51], [0.5, 0.43], [0.58, 0.39], [0.65, 0.42], [0.66, 0.32], [0.74, 0.3], [0.73, 0.22], [0.81, 0.19]],
-]
-/** The point the background zooms out from. Used in turn, mirrored by FLIPS. */
-const ZOOM_PATHS = [
-  [[0.7, 0.42], [0.66, 0.47], [0.68, 0.52], [0.61, 0.49], [0.6, 0.55], [0.54, 0.51], [0.55, 0.46], [0.5, 0.5]],
-  [[0.72, 0.38], [0.69, 0.45], [0.64, 0.42], [0.63, 0.5], [0.57, 0.47], [0.58, 0.54], [0.52, 0.5], [0.5, 0.47]],
-  [[0.68, 0.44], [0.7, 0.5], [0.63, 0.53], [0.62, 0.46], [0.56, 0.48], [0.55, 0.55], [0.5, 0.52], [0.52, 0.48]],
-]
-const FLIPS = [[false, false], [true, true], [false, true], [true, false]]
-
-/** Splits a path into its ends and its distance from the straight line at t (0 to 1). */
-function along(path: number[][], t: number) {
-  const last = path.length - 1
-  const at = t * last
-  const i = Math.min(last - 1, Math.floor(at))
-  const mix = (axis: number) => path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (at - i)
-  const [x0, y0] = path[0]
-  const [x1, y1] = path[last]
-  return { x0, y0, x1, y1, dx: mix(0) - (x0 + (x1 - x0) * t), dy: mix(1) - (y0 + (y1 - y0) * t) }
+/** Repeatable noise from -1 to 1. */
+function jitter(a: number, b: number) {
+  let n = Math.imul(a + 1, 374761393) ^ Math.imul(b + 1, 668265263)
+  n = Math.imul(n ^ (n >>> 13), 1274126177)
+  return ((n ^ (n >>> 16)) >>> 0) / 2 ** 31 - 1
 }
 
-function halton(n: number, base: number) {
-  let f = 1
-  let r = 0
-  for (; n > 0; n = Math.floor(n / base)) {
-    f /= base
-    r += (n % base) * f
-  }
-  return r
-}
+const angleOf = (index: number) => FIRST_ANGLE + index * GOLDEN_ANGLE
 
-const spots: Point[] = [{ x: 0.8, y: 0.18 }]
-let tried = 1
-
-/** Default landing spots: off-centre, away from the previous one and spread over the frame. */
+/** Default landing spots walk around the frame, so neighbours never land close together. */
 export function defaultLand(index: number): Point {
-  while (spots.length <= index) {
-    let gap = 0.09
-    for (let tries = 1; ; tries++) {
-      const p = { x: 0.13 + halton(tried, 2) * 0.74, y: 0.13 + halton(tried, 3) * 0.74 }
-      tried++
-      const clear = (q: Point, d: number) => Math.hypot(q.x - p.x, q.y - p.y) >= d
-      if (clear({ x: 0.5, y: 0.5 }, 0.22) && clear(spots[spots.length - 1], 0.3) && spots.every((q) => clear(q, gap))) {
-        spots.push(p)
-        break
-      }
-      if (tries % 200 === 0) gap *= 0.8
-    }
+  const reach = 0.36 + 0.05 * jitter(index, 3)
+  return {
+    x: 0.5 + Math.cos(angleOf(index)) * reach,
+    y: 0.5 + Math.sin(angleOf(index)) * reach,
   }
-  return spots[index]
 }
 
 export type Card = Point & { size: number }
@@ -143,21 +108,18 @@ export function cardAt(clip: Clip, index: number, step: number, s: Settings): Ca
   if (clip.land && step >= s.steps - 1) return { ...land, size }
 
   const t = progress(step, s)
-  const { x0, y0, x1, y1, dx, dy } = along(CARD_PATHS[index % CARD_PATHS.length], t)
-  // Turn the path's stray from its own direction to the direction of the landing spot.
-  const far = Math.hypot(x1 - x0, y1 - y0)
-  const ux = (x1 - x0) / far
-  const uy = (y1 - y0) / far
-  const forward = dx * ux + dy * uy
-  const sideways = -dx * uy + dy * ux
-  const reach = Math.hypot(land.x - x0, land.y - y0) || 1
-  const vx = (land.x - x0) / reach
-  const vy = (land.y - y0) / reach
-  const stray = STRAY * s.wobble
+  const dx = land.x - 0.5
+  const dy = land.y - 0.5
+  const far = Math.hypot(dx, dy) || 1
+  // Zigzag across the line to the landing spot, narrowing to nothing on arrival.
+  const side = (step + index) % 2 ? 1 : -1
+  const fade = Math.sqrt(1 - t) * s.wobble
+  const across = side * (0.03 + 0.012 * jitter(index, step)) * fade
+  const ahead = 0.018 * jitter(step, index + 40) * fade
   const keep = (n: number) => Math.min(1 - size / 2 - MARGIN, Math.max(size / 2 + MARGIN, n))
   return {
-    x: keep(x0 + (land.x - x0) * t + (forward * vx - sideways * vy) * stray),
-    y: keep(y0 + (land.y - y0) * t + (forward * vy + sideways * vx) * stray),
+    x: keep(0.5 + dx * t + (dx * ahead - dy * across) / far),
+    y: keep(0.5 + dy * t + (dy * ahead + dx * across) / far),
     size,
   }
 }
@@ -166,12 +128,13 @@ export function cardAt(clip: Clip, index: number, step: number, s: Settings): Ca
 export function backdropAt(index: number, step: number, s: Settings) {
   const t = progress(step, s)
   const zoom = s.startZoom * (REST_ZOOM / s.startZoom) ** t
-  const { x0, y0, x1, y1, dx, dy } = along(ZOOM_PATHS[(index - 1) % ZOOM_PATHS.length], t)
-  const [flipX, flipY] = FLIPS[(index - 1) % FLIPS.length]
-  const stray = STRAY * s.wobble
-  const x = x0 + (x1 - x0) * t + dx * stray
-  const y = y0 + (y1 - y0) * t + dy * stray
+  // Starts on the side the card is leaving, then settles back to the middle.
+  const angle = angleOf(index - 1)
+  const left = 1 - t
+  const shake = 0.02 * Math.sqrt(left) * s.wobble
+  const x = 0.5 - Math.cos(angle) * 0.2 * left + jitter(index + 80, step) * shake
+  const y = 0.5 - Math.sin(angle) * 0.12 * left + jitter(step + 80, index) * shake
   const half = 1 / (2 * zoom)
   const keep = (n: number) => Math.min(1 - half, Math.max(half, n))
-  return { zoom, x: keep(flipX ? 1 - x : x), y: keep(flipY ? 1 - y : y) }
+  return { zoom, x: keep(x), y: keep(y) }
 }

@@ -38,7 +38,7 @@ export type Settings = {
   landSize: number
   /** Zoom a new picture arrives at before it settles. */
   startZoom: number
-  /** 0 is a straight path, 1 the original wobble. */
+  /** 0 is a straight path, 1 the normal wobble. */
   wobble: number
   /** How many earlier pictures stay visible inside each other. */
   depth: number
