@@ -27,7 +27,7 @@ export const FAQ = [
   },
   {
     q: 'How long will my recap be?',
-    a: 'Each photo gets 1.4 seconds, so 12 photos make a video of about 16 seconds. You can change the timing in the editor.',
+    a: 'Each photo or video gets 1.4 seconds, so 12 of them make a recap of about 16 seconds. You can change the timing in the editor.',
   },
   {
     q: 'What size should I pick for TikTok or Instagram Reels?',

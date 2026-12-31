@@ -89,7 +89,9 @@ export function Editor() {
         {view === 'add' && <Tray onPick={pick} />}
         {view === 'choose' && <Choose onExport={() => setExporting(true)} />}
         {view === 'edit' && <Suspense fallback={null}><Workspace /></Suspense>}
-        {loading && !opening && <p className="loading" role="status">Loading {loading.done} of {loading.of}</p>}
+        {loading && !opening && <p className="loading" role="status">{loading.converting === undefined
+          ? `Loading ${loading.done} of ${loading.of}`
+          : `Converting AVI, ${Math.round(loading.converting * 100)}%`}</p>}
       </div>
       {isExporting && <Suspense fallback={null}><ExportDialog onClose={() => setExporting(false)} /></Suspense>}
     </Theme>

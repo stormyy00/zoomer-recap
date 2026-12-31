@@ -158,7 +158,7 @@ function VideoPanel() {
         <Range label="Path wobble" max={2} step={0.05} value={s.wobble} onChange={(wobble) => patchSettings({ wobble })} />
         <Range label="Arrival zoom" min={1} max={5} step={0.05} value={s.startZoom} onChange={(startZoom) => patchSettings({ startZoom })} />
         <Range label="Cards inside cards" min={1} max={5} step={1} format={(n) => `${n}`} value={s.depth} onChange={(depth) => patchSettings({ depth })} />
-        <Range label="Time per photo" min={0.3} max={6} step={0.05} format={sec} value={s.photoLength} onChange={(photoLength) => patchSettings({ photoLength })} />
+        <Range label="Time per clip" min={0.3} max={6} step={0.05} format={sec} value={s.photoLength} onChange={(photoLength) => patchSettings({ photoLength })} />
       </Group>
 
       <Group title="Captions">

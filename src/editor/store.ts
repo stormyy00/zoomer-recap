@@ -18,7 +18,7 @@ type State = {
   playing: boolean
   past: Doc[]
   future: Doc[]
-  loading: { done: number; of: number } | null
+  loading: { done: number; of: number; converting?: number } | null
   /** A saved project is being read back. */
   opening: boolean
   notice: string | null
@@ -157,9 +157,11 @@ export async function addFiles(files: Iterable<File>) {
   set({ loading: { done: 0, of: list.length }, notice: null })
   for (const [i, file] of list.entries()) {
     try {
-      const asset = await loadAsset(file, file.name)
+      const asset = await loadAsset(file, file.name, undefined, (converting) =>
+        set({ loading: { done: i, of: list.length, converting } }))
       added.push(asset)
-      await storage.saveFile({ id: asset.id, name: asset.name, file }).catch(() => { unsaved = true })
+      // The asset's own file, which is an MP4 when the original had to be converted.
+      await storage.saveFile({ id: asset.id, name: asset.name, file: asset.file }).catch(() => { unsaved = true })
     } catch {
       failed.push(file.name)
     }
@@ -199,7 +201,13 @@ export async function restore() {
       const files = await storage.readFiles()
       for (const f of files) {
         if (!used.has(f.id)) await storage.deleteFile(f.id)
-        else await loadAsset(f.file, f.name, f.id).then((a) => assets.set(f.id, a), () => {})
+        else {
+          const asset = await loadAsset(f.file, f.name, f.id).catch(() => null)
+          if (!asset) continue
+          assets.set(f.id, asset)
+          // Saved before AVIs were converted on the way in.
+          if (asset.file !== f.file) await storage.saveFile({ id: f.id, name: f.name, file: asset.file })
+        }
       }
       const clips = doc.clips.filter((c) => assets.has(c.assetId))
       const settings = { ...DEFAULT_SETTINGS, ...doc.settings }

@@ -8,12 +8,13 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 /** Frames the shrink takes. A scene can't be shorter, or its card would never land. */
 export const moveFrames = (s: Settings) => s.steps * s.stepFrames
 
-/** Seconds a clip gets when its length hasn't been set by hand. */
-export function defaultLength(clip: Clip, asset: Asset, s: Settings, index: number) {
-  if (asset.kind === 'video') return clamp(asset.duration - clip.start, 0.1, 2.5)
-  // The opening picture has no card to land, so it only gets one step.
-  return index === 0 ? s.stepFrames / s.fps : s.photoLength
-}
+/**
+ * Seconds a clip gets when its length hasn't been set by hand. Videos keep the
+ * same beat as photos, and carry on playing once they've become a card.
+ */
+export const defaultLength = (s: Settings, index: number) =>
+  // The opening clip has no card to land, so it only gets one step.
+  index === 0 ? s.stepFrames / s.fps : s.photoLength
 
 export function buildScenes(doc: Doc, assets: Assets): Scene[] {
   const scenes: Scene[] = []
@@ -23,7 +24,7 @@ export function buildScenes(doc: Doc, assets: Assets): Scene[] {
     const asset = assets.get(clip.assetId)
     if (!asset) continue
     const index = scenes.length
-    const seconds = clip.length ?? defaultLength(clip, asset, doc.settings, index)
+    const seconds = clip.length ?? defaultLength(doc.settings, index)
     const least = index === 0 ? 1 : moveFrames(doc.settings)
     const start = Math.ceil(exact - 1e-6)
     exact += Math.max(least, seconds * doc.settings.fps)

@@ -3,8 +3,14 @@ import type { Asset } from './types'
 const MAX_SIDE = 2560
 
 /** Reads a picked file into something the renderer can draw or play. */
-export async function loadAsset(file: Blob, name: string, id: string = crypto.randomUUID()): Promise<Asset> {
+export async function loadAsset(
+  file: Blob, name: string, id: string = crypto.randomUUID(), onConvert: (done: number) => void = () => {},
+): Promise<Asset> {
   const type = file.type
+  if (/\.avi$/i.test(name) || /avi|msvideo/.test(type)) {
+    const { convertAvi, isAvi } = await import('./convert')
+    if (await isAvi(file)) return loadVideo(await convertAvi(file, onConvert), name, id)
+  }
   if (type.startsWith('video/') || /\.(mov|mp4|m4v|webm|mkv)$/i.test(name)) return loadVideo(file, name, id)
   if (type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|flac)$/i.test(name)) return loadAudio(file, name, id)
   return loadImage(file, name, id)
@@ -58,6 +64,8 @@ async function loadVideo(file: Blob, name: string, id: string): Promise<Asset> {
       await once(el, 'durationchange')
     }
     if (!el.videoWidth) throw new Error('no picture')
+    // A browser can play some files that it can't export. Better to say so now than at the end.
+    await (await import('./convert')).checkExportable(file)
     el.currentTime = Math.min(0.1, el.duration / 2)
     await once(el, 'seeked')
     const asset: Asset = {
